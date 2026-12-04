@@ -46,6 +46,8 @@ variable "lambda_functions" {
       action       = string
       statement_id = string
       source_arn   = optional(string)
+      # Clave estable del for_each (opcional). Si es null se usa el índice posicional.
+      key = optional(string)
     })), [])
     
     # External Dependencies
@@ -61,6 +63,9 @@ variable "lambda_functions" {
     # Ephemeral Storage Configuration (512 MB if null, Range: 512-10240 MB)
     ephemeral_storage = optional(number, null)
     
+    # Reserved Concurrency (null = no se configura; el provider aplica -1, sin reserva)
+    reserved_concurrent_executions = optional(number, null)
+
     # CloudWatch Configuration
     log_retention_days = optional(number, 14)
     
@@ -141,6 +146,33 @@ variable "lambda_functions" {
       for k, v in var.lambda_functions : v.timeout >= 1 && v.timeout <= 900
     ])
     error_message = "Timeout must be between 1 and 900 seconds (15 minutes)"
+  }
+
+  validation {
+    condition = alltrue([
+      for k, v in var.lambda_functions : (
+        v.reserved_concurrent_executions != null ? v.reserved_concurrent_executions >= -1 : true
+      )
+    ])
+    error_message = "reserved_concurrent_executions must be null, -1 (unreserved) or a number >= 0"
+  }
+
+  validation {
+    condition = alltrue([
+      for k, v in var.lambda_functions : alltrue([
+        for p in v.permissions : p.key != null ? can(regex("^[A-Za-z0-9_-]*[A-Za-z_-][A-Za-z0-9_-]*$", p.key)) : true
+      ])
+    ])
+    error_message = "Permission key must contain only letters, numbers, '_' or '-' and cannot be purely numeric (numeric keys are reserved for positional keys)"
+  }
+
+  validation {
+    condition = alltrue([
+      for k, v in var.lambda_functions : (
+        length([for p in v.permissions : p.key if p.key != null]) == length(distinct([for p in v.permissions : p.key if p.key != null]))
+      )
+    ])
+    error_message = "Permission keys must be unique within each Lambda function"
   }
 
   validation {

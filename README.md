@@ -19,6 +19,8 @@ Para más detalles sobre los cambios y versiones, consulte el [CHANGELOG.md](./C
 - ✅ Sistema de etiquetado consistente
 - ✅ Publicación automática de versiones Lambda
 - ✅ Configuración de Function URLs con CORS
+- ✅ Concurrencia reservada opcional por función (`reserved_concurrent_executions`)
+- ✅ Claves estables opcionales para los permisos (`key`)
 
 ## Estructura del Módulo
 
@@ -136,6 +138,7 @@ lambda_functions = {
         action       = "lambda:InvokeFunction"
         statement_id = "apiGatewayInvoke"
         source_arn   = "arn:aws:execute-api:region:account:api-id/*"
+        key          = "api" # opcional: clave estable en el for_each (ver "Claves de permisos")
       }
     ]
     
@@ -151,6 +154,9 @@ lambda_functions = {
     
     # Configuración de versioning
     publish_version = true
+
+    # Concurrencia reservada (opcional; null = sin reserva, comportamiento por defecto)
+    reserved_concurrent_executions = 1
     
     # Configuración de Function URL
     function_url = {
@@ -172,6 +178,38 @@ lambda_functions = {
     }
   }
 }
+```
+
+### Concurrencia reservada
+
+`reserved_concurrent_executions` (opcional, por función, disponible en los tres tipos `directory`, `s3` y `ecr`):
+
+| Valor | Efecto |
+|-------|--------|
+| `null` (default) | El módulo no lo configura; el provider aplica su propio default (`-1`, sin reserva). No genera cambios en funciones existentes. |
+| `0` | Reserva 0: la función no puede ejecutarse (throttling total). |
+| `n >= 1` | Reserva `n` ejecuciones concurrentes para la función (y la descuenta del límite de la cuenta). |
+| `-1` | Sin reserva (equivalente a `null`). |
+
+### Claves de permisos
+
+Por defecto cada `aws_lambda_permission` se identifica en el estado con la clave posicional `{función}-{índice}`
+(p. ej. `api_handler-0`). Insertar o reordenar permisos en la lista cambia esos índices y Terraform recrea los demás.
+
+Cada permiso acepta un campo opcional `key`. Si se define, la clave pasa a ser `{función}-{key}` y es independiente
+del orden. Si no se define, la clave sigue siendo exactamente la posicional de siempre, por lo que se puede adoptar de
+forma gradual (los permisos sin `key` conservan su dirección actual).
+
+- `key` solo admite letras, números, `_` y `-`, y no puede ser puramente numérico (esos valores están reservados para las claves posicionales).
+- `key` debe ser única dentro de cada función.
+- `statement_id` se usa siempre tal cual se declara.
+- Para pasar un permiso existente a `key` sin recrearlo, usar un bloque `moved` (`api_handler-0` -> `api_handler-api`).
+
+```hcl
+permissions = [
+  { key = "events", principal = "events.amazonaws.com",     action = "lambda:InvokeFunction", statement_id = "EventsInvoke" },
+  { key = "api",    principal = "apigateway.amazonaws.com", action = "lambda:InvokeFunction", statement_id = "ApiInvoke" },
+]
 ```
 
 ### Valores de Salida
@@ -351,6 +389,43 @@ module "lambda_functions" {
         Purpose = "ml-processing"
         Team    = "data-science"
       }
+    }
+  }
+}
+```
+
+#### Ejemplo 5: Función "despachador" con concurrencia reservada y permisos con clave estable
+
+```hcl
+module "lambda_functions" {
+  source = "./modules/lambda"
+
+  client      = "pragma"
+  project     = "genai"
+  environment = "dev"
+
+  lambda_functions = {
+    dispatcher = {
+      description = "Despachador: serializa ejecuciones"
+      handler     = "index.handler"
+      runtime     = "nodejs22.x"
+      type        = "directory"
+      source_path = "./src/dispatcher"
+
+      # Una sola ejecución concurrente
+      reserved_concurrent_executions = 1
+
+      permissions = [
+        {
+          key          = "events"
+          principal    = "events.amazonaws.com"
+          action       = "lambda:InvokeFunction"
+          statement_id = "EventsInvoke"
+          source_arn   = aws_cloudwatch_event_rule.schedule.arn
+        }
+      ]
+
+      lambda_iam_role_arn = aws_iam_role.dispatcher_role.arn
     }
   }
 }
