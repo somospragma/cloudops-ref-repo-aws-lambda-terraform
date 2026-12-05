@@ -10,11 +10,12 @@ locals {
     aws_lambda_function.ecr_functions
   )
 
-  # Flatten permissions from all functions with unique keys
+  # Flatten permissions from all functions with unique keys.
+  # Clave: "{func_key}-{permission.key}" si se define `key`; si no, la posicional "{func_key}-{idx}" (comportamiento original).
   all_permissions = merge([
     for func_key, func in var.lambda_functions : {
       for idx, permission in func.permissions : 
-      "${func_key}-${idx}" => merge(permission, {
+      (permission.key != null ? "${func_key}-${permission.key}" : "${func_key}-${idx}") => merge(permission, {
         function_key = func_key
       })
     }

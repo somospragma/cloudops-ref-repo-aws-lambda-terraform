@@ -38,6 +38,9 @@ resource "aws_lambda_function" "directory_functions" {
   source_code_hash = data.archive_file.lambda_zip[each.key].output_base64sha256
   publish          = each.value.publish_version
 
+  # Reserved concurrency (null = no se envía el atributo; el provider aplica su default -1, sin reserva)
+  reserved_concurrent_executions = each.value.reserved_concurrent_executions
+
   # Layers - Usa ARNs externos proporcionados
   layers = each.value.layer_arns
 
@@ -109,6 +112,9 @@ resource "aws_lambda_function" "s3_functions" {
   source_code_hash = each.value.source_code_hash
   publish          = each.value.publish_version
 
+  # Reserved concurrency (null = no se envía el atributo; el provider aplica su default -1, sin reserva)
+  reserved_concurrent_executions = each.value.reserved_concurrent_executions
+
   # Layers - Usa ARNs externos proporcionados
   layers = each.value.layer_arns
 
@@ -176,6 +182,9 @@ resource "aws_lambda_function" "ecr_functions" {
 
   image_uri = each.value.image_uri
   publish   = each.value.publish_version
+
+  # Reserved concurrency (null = no se envía el atributo; el provider aplica su default -1, sin reserva)
+  reserved_concurrent_executions = each.value.reserved_concurrent_executions
 
   # Image Configuration (optional)
   dynamic "image_config" {
