@@ -155,8 +155,8 @@ lambda_functions = {
     # Configuración de versioning
     publish_version = true
 
-    # Concurrencia reservada (opcional; null = sin reserva, comportamiento por defecto)
-    reserved_concurrent_executions = 1
+    # Concurrencia reservada (opcional; ver la sección "Concurrencia reservada")
+    # reserved_concurrent_executions = null
     
     # Configuración de Function URL
     function_url = {
@@ -186,7 +186,7 @@ lambda_functions = {
 
 | Valor | Efecto |
 |-------|--------|
-| `null` (default) | El módulo no lo configura; el provider aplica su propio default (`-1`, sin reserva). No genera cambios en funciones existentes. |
+| `null` (default) | El módulo no envía el atributo y el provider aplica su default `-1` (sin reserva). Igual que en versiones anteriores: si la función tiene concurrencia reservada configurada fuera de Terraform, el plan la lleva a `-1` (la elimina). |
 | `0` | Reserva 0: la función no puede ejecutarse (throttling total). |
 | `n >= 1` | Reserva `n` ejecuciones concurrentes para la función (y la descuenta del límite de la cuenta). |
 | `-1` | Sin reserva (equivalente a `null`). |
@@ -201,9 +201,16 @@ del orden. Si no se define, la clave sigue siendo exactamente la posicional de s
 forma gradual (los permisos sin `key` conservan su dirección actual).
 
 - `key` solo admite letras, números, `_` y `-`, y no puede ser puramente numérico (esos valores están reservados para las claves posicionales).
-- `key` debe ser única dentro de cada función.
+- La clave final `{función}-{key}` debe ser única entre todas las funciones: como `-` está permitido en `key` y en el nombre de la función, `a` + `key = "b-0"` colisiona con la función `a-b` y su permiso posicional `0`. El módulo lo rechaza con un error de validación. Se recomienda usar `key = statement_id`.
 - `statement_id` se usa siempre tal cual se declara.
-- Para pasar un permiso existente a `key` sin recrearlo, usar un bloque `moved` (`api_handler-0` -> `api_handler-api`).
+- Para pasar un permiso existente a `key` sin recrearlo, usar un bloque `moved` (`api_handler-0` -> `api_handler-api`):
+
+```hcl
+moved {
+  from = module.lambda_functions.aws_lambda_permission.permissions["api_handler-0"]
+  to   = module.lambda_functions.aws_lambda_permission.permissions["api_handler-api"]
+}
+```
 
 ```hcl
 permissions = [
