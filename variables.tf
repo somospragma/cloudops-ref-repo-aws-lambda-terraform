@@ -63,7 +63,7 @@ variable "lambda_functions" {
     # Ephemeral Storage Configuration (512 MB if null, Range: 512-10240 MB)
     ephemeral_storage = optional(number, null)
     
-    # Reserved Concurrency (null = no se configura; el provider aplica -1, sin reserva)
+    # Reserved Concurrency (null = no se envía el atributo; el provider aplica su default -1, sin reserva)
     reserved_concurrent_executions = optional(number, null)
 
     # CloudWatch Configuration
@@ -167,12 +167,16 @@ variable "lambda_functions" {
   }
 
   validation {
-    condition = alltrue([
-      for k, v in var.lambda_functions : (
-        length([for p in v.permissions : p.key if p.key != null]) == length(distinct([for p in v.permissions : p.key if p.key != null]))
-      )
-    ])
-    error_message = "Permission keys must be unique within each Lambda function"
+    condition = length(flatten([
+      for fk, f in var.lambda_functions : [
+        for idx, p in f.permissions : p.key != null ? "${fk}-${p.key}" : "${fk}-${idx}"
+      ]
+      ])) == length(distinct(flatten([
+        for fk, f in var.lambda_functions : [
+          for idx, p in f.permissions : p.key != null ? "${fk}-${p.key}" : "${fk}-${idx}"
+        ]
+    ])))
+    error_message = "Permission keys must be unique: '{function}-{key}' collides with another permission key (check keys containing '-' and function names containing '-')"
   }
 
   validation {

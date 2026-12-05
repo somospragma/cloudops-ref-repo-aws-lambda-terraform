@@ -162,3 +162,58 @@ run "concurrencia_invalida_rechazada" {
 
   expect_failures = [var.lambda_functions]
 }
+
+run "colision_entre_funciones_rechazada" {
+  command = plan
+
+  providers = {
+    aws.project = aws.project
+  }
+
+  # La función "a" con key "b-0" produce "a-b-0", igual que el permiso posicional 0 de la función "a-b"
+  variables {
+    lambda_functions = {
+      a = {
+        type                = "s3"
+        handler             = "index.handler"
+        runtime             = "nodejs22.x"
+        lambda_iam_role_arn = "arn:aws:iam::000000000000:role/test"
+        permissions         = [{ key = "b-0", principal = "sqs.amazonaws.com", action = "lambda:InvokeFunction", statement_id = "S1" }]
+      }
+      "a-b" = {
+        type                = "s3"
+        handler             = "index.handler"
+        runtime             = "nodejs22.x"
+        lambda_iam_role_arn = "arn:aws:iam::000000000000:role/test"
+        permissions         = [{ principal = "events.amazonaws.com", action = "lambda:InvokeFunction", statement_id = "S2" }]
+      }
+    }
+  }
+
+  expect_failures = [var.lambda_functions]
+}
+
+run "concurrencia_sin_reserva_explicita_aceptada" {
+  command = plan
+
+  providers = {
+    aws.project = aws.project
+  }
+
+  variables {
+    lambda_functions = {
+      f = {
+        type                           = "s3"
+        handler                        = "index.handler"
+        runtime                        = "nodejs22.x"
+        lambda_iam_role_arn            = "arn:aws:iam::000000000000:role/test"
+        reserved_concurrent_executions = -1
+      }
+    }
+  }
+
+  assert {
+    condition     = aws_lambda_function.s3_functions["f"].reserved_concurrent_executions == -1
+    error_message = "reserved_concurrent_executions = -1 debe aceptarse y aplicarse tal cual"
+  }
+}

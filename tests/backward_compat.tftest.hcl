@@ -121,3 +121,70 @@ run "permisos_con_claves_posicionales" {
     error_message = "statement_id explícito debe respetarse tal cual"
   }
 }
+
+run "claves_posicionales_con_prefijos_y_dos_digitos" {
+  command = plan
+
+  providers = {
+    aws.project = aws.project
+  }
+
+  variables {
+    lambda_functions = {
+      api = {
+        type                = "s3"
+        handler             = "index.handler"
+        runtime             = "nodejs22.x"
+        lambda_iam_role_arn = "arn:aws:iam::000000000000:role/test"
+        permissions = [
+          for i in range(11) : {
+            principal    = "sqs.amazonaws.com"
+            action       = "lambda:InvokeFunction"
+            statement_id = "S${i}"
+          }
+        ]
+      }
+      "api-1" = {
+        type                = "s3"
+        handler             = "index.handler"
+        runtime             = "nodejs22.x"
+        lambda_iam_role_arn = "arn:aws:iam::000000000000:role/test"
+        permissions = [
+          { principal = "sqs.amazonaws.com", action = "lambda:InvokeFunction", statement_id = "A" },
+          { principal = "events.amazonaws.com", action = "lambda:InvokeFunction", statement_id = "B" },
+        ]
+      }
+      "api-1-0" = {
+        type                = "s3"
+        handler             = "index.handler"
+        runtime             = "nodejs22.x"
+        lambda_iam_role_arn = "arn:aws:iam::000000000000:role/test"
+        permissions         = null
+      }
+    }
+  }
+
+  assert {
+    condition = keys(aws_lambda_permission.permissions) == [
+      "api-0", "api-1", "api-1-0", "api-1-1", "api-10", "api-2", "api-3", "api-4", "api-5", "api-6", "api-7", "api-8", "api-9"
+    ]
+    error_message = "Las claves posicionales deben seguir siendo {funcion}-{indice}, sin colisiones entre funciones con '-' en su clave"
+  }
+}
+
+run "mapa_de_funciones_vacio" {
+  command = plan
+
+  providers = {
+    aws.project = aws.project
+  }
+
+  variables {
+    lambda_functions = {}
+  }
+
+  assert {
+    condition     = length(aws_lambda_permission.permissions) == 0
+    error_message = "Sin funciones no debe planificarse ningún permiso"
+  }
+}
