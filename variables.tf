@@ -46,6 +46,7 @@ variable "lambda_functions" {
       action       = string
       statement_id = string
       source_arn   = optional(string)
+      qualifier    = optional(string) # Nombre de un alias definido en aliases (opcional)
     })), [])
     
     # External Dependencies
@@ -66,6 +67,20 @@ variable "lambda_functions" {
     
     # Versioning Configuration
     publish_version = optional(bool, false)
+
+    # SnapStart Configuration (null = disabled). Solo type = "directory" o "s3".
+    # Requiere publish_version = true y un runtime compatible (Java 11+, Python 3.12+, .NET 8+)
+    snap_start = optional(object({
+      apply_on = optional(string, "PublishedVersions")
+    }), null)
+
+    # Aliases Configuration (map clave => alias). El nombre del alias es la clave.
+    # function_version = null apunta a la versión publicada en este apply (requiere publish_version = true)
+    aliases = optional(map(object({
+      description                = optional(string, "Managed by Terraform")
+      function_version           = optional(string, null)
+      additional_version_weights = optional(map(number), {})
+    })), {})
     
     # Function URL Configuration
     function_url = optional(object({
@@ -129,6 +144,48 @@ variable "lambda_functions" {
     error_message = "Ephemeral storage must be between 512 and 10240 MB"
   }
   
+  validation {
+    condition = alltrue([
+      for k, v in var.lambda_functions : (
+        v.snap_start != null ? (
+          contains(["directory", "s3"], v.type) &&
+          v.publish_version &&
+          v.snap_start.apply_on == "PublishedVersions"
+        ) : true
+      )
+    ])
+    error_message = "snap_start solo aplica a type 'directory' o 's3', requiere publish_version = true y apply_on = 'PublishedVersions'"
+  }
+
+  validation {
+    condition = alltrue([
+      for k, v in var.lambda_functions : (
+        length(v.aliases) > 0 ? (v.publish_version || alltrue([
+          for a_key, a in v.aliases : a.function_version != null
+        ])) : true
+      )
+    ])
+    error_message = "Los aliases sin function_version requieren publish_version = true"
+  }
+
+  validation {
+    condition = alltrue([
+      for k, v in var.lambda_functions : alltrue([
+        for p in v.permissions : p.qualifier == null ? true : contains(keys(v.aliases), p.qualifier)
+      ])
+    ])
+    error_message = "El qualifier de un permiso debe ser la clave de un alias definido en aliases de la misma función"
+  }
+
+  validation {
+    condition = alltrue([
+      for k, v in var.lambda_functions : alltrue([
+        for a_key, a in v.aliases : can(regex("^[a-zA-Z0-9-_]+$", a_key)) && !can(regex("^[0-9]+$", a_key))
+      ])
+    ])
+    error_message = "El nombre del alias solo admite letras, números, guion y guion bajo, y no puede ser solo numérico"
+  }
+
   validation {
     condition = alltrue([
       for k, v in var.lambda_functions : v.memory_size >= 128 && v.memory_size <= 10240
