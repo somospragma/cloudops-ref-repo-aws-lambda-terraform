@@ -356,6 +356,44 @@ module "lambda_functions" {
 }
 ```
 
+#### Ejemplo 5: SnapStart, alias y permiso sobre el alias (v1.1.0)
+
+```hcl
+lambda_functions = {
+  authorizer = {
+    type             = "s3"
+    runtime          = "java21"
+    handler          = "co.pragma.Handler::handleRequest"
+    s3_bucket        = "pragma-sopp-dev-artifacts"
+    s3_key           = "authorizer/authorizer.zip"
+    source_code_hash = "base64-sha256-del-zip"
+
+    publish_version = true                      # obligatorio con snap_start
+    snap_start      = { apply_on = "PublishedVersions" }
+
+    aliases = {
+      live = { description = "Version activa" } # apunta a la versión publicada en el apply
+    }
+
+    permissions = [{
+      statement_id = "AllowApiGatewayInvoke"
+      action       = "lambda:InvokeFunction"
+      principal    = "apigateway.amazonaws.com"
+      source_arn   = "arn:aws:execute-api:us-east-1:123456789012:*/authorizers/*"
+      qualifier    = "live"                     # clave de un alias de la misma función
+    }]
+
+    lambda_iam_role_arn = "arn:aws:iam::123456789012:role/mi-rol"
+  }
+}
+```
+
+Reglas:
+- `snap_start` aplica solo a `type` = `directory` o `s3` (no a imágenes ECR) y a runtimes compatibles (Java 11+, Python 3.12+, .NET 8+). No se combina con almacenamiento efímero mayor a 512 MB.
+- Con `snap_start`, invocar siempre un alias o versión, nunca `$LATEST`. Use `lambda_aliases["<funcion>-<alias>"].invoke_arn`.
+- `function_version` en un alias es opcional. Si se omite, requiere `publish_version = true`.
+- `additional_version_weights` permite desplegar de forma gradual hacia otra versión.
+
 ### 1. API Backend
 - Funciones para endpoints REST
 - Integración con API Gateway

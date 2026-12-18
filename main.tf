@@ -38,6 +38,14 @@ resource "aws_lambda_function" "directory_functions" {
   source_code_hash = data.archive_file.lambda_zip[each.key].output_base64sha256
   publish          = each.value.publish_version
 
+  # SnapStart (solo aplica a versiones publicadas)
+  dynamic "snap_start" {
+    for_each = each.value.snap_start != null ? [each.value.snap_start] : []
+    content {
+      apply_on = snap_start.value.apply_on
+    }
+  }
+
   # Layers - Usa ARNs externos proporcionados
   layers = each.value.layer_arns
 
@@ -108,6 +116,14 @@ resource "aws_lambda_function" "s3_functions" {
   s3_key           = each.value.s3_key
   source_code_hash = each.value.source_code_hash
   publish          = each.value.publish_version
+
+  # SnapStart (solo aplica a versiones publicadas)
+  dynamic "snap_start" {
+    for_each = each.value.snap_start != null ? [each.value.snap_start] : []
+    content {
+      apply_on = snap_start.value.apply_on
+    }
+  }
 
   # Layers - Usa ARNs externos proporcionados
   layers = each.value.layer_arns
@@ -242,12 +258,36 @@ resource "aws_lambda_permission" "permissions" {
   function_name = local.all_lambda_functions[each.value.function_key].function_name
   principal     = each.value.principal
   source_arn    = each.value.source_arn
+  qualifier     = each.value.qualifier
 
   depends_on = [
     aws_lambda_function.directory_functions,
     aws_lambda_function.s3_functions,
-    aws_lambda_function.ecr_functions
+    aws_lambda_function.ecr_functions,
+    aws_lambda_alias.aliases
   ]
+}
+
+###########################################
+#               Aliases                   #
+###########################################
+
+# Create Lambda aliases (apuntan a la versión publicada en este apply si function_version es null)
+resource "aws_lambda_alias" "aliases" {
+  provider = aws.project
+  for_each = local.all_aliases
+
+  name             = each.value.alias_name
+  description      = each.value.description
+  function_name    = local.all_lambda_functions[each.value.function_key].function_name
+  function_version = coalesce(each.value.function_version, local.all_lambda_functions[each.value.function_key].version)
+
+  dynamic "routing_config" {
+    for_each = length(each.value.additional_version_weights) > 0 ? [each.value.additional_version_weights] : []
+    content {
+      additional_version_weights = routing_config.value
+    }
+  }
 }
 
 ###########################################

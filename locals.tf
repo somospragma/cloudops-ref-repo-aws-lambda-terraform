@@ -20,6 +20,17 @@ locals {
     }
   ]...)
 
+  # Flatten aliases from all functions with unique keys: {function_key}-{alias_name}
+  all_aliases = merge([
+    for func_key, func in var.lambda_functions : {
+      for alias_name, alias in func.aliases :
+      "${func_key}-${alias_name}" => merge(alias, {
+        function_key = func_key
+        alias_name   = alias_name
+      })
+    }
+  ]...)
+
   # Generate standard names for functions following convention: {client}-{project}-{environment}-lambda-{map_key}
   lambda_function_names = {
     for k, v in var.lambda_functions : k => "${var.client}-${var.project}-${var.environment}-lambda-${k}"

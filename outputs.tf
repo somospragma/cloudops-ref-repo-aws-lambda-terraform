@@ -86,6 +86,22 @@ output "lambda_permissions" {
 }
 
 ###########################################
+################ Aliases ##################
+###########################################
+
+output "lambda_aliases" {
+  description = "Lambda aliases created, keyed by {function_key}-{alias_name}. invoke_arn is the one to use in API Gateway authorizer/integration URIs"
+  value = {
+    for k, v in aws_lambda_alias.aliases : k => {
+      arn              = v.arn
+      invoke_arn       = v.invoke_arn
+      name             = v.name
+      function_version = v.function_version
+    }
+  }
+}
+
+###########################################
 ########## Summary Information ############
 ###########################################
 
@@ -96,6 +112,7 @@ output "summary" {
     total_log_groups = length(aws_cloudwatch_log_group.lambda_logs)
     total_permissions = length(aws_lambda_permission.permissions)
     total_function_urls = length(aws_lambda_function_url.function_urls)
+    total_aliases = length(aws_lambda_alias.aliases)
     function_names  = values(local.all_lambda_functions)[*].function_name
     directory_functions = keys(aws_lambda_function.directory_functions)
     s3_functions = keys(aws_lambda_function.s3_functions)
